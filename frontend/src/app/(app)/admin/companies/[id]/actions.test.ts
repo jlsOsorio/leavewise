@@ -6,9 +6,12 @@ import { server } from '@/test/msw/server';
 import { DEFAULT_WORK_SCHEDULE_DAYS } from '@/lib/api/work-schedules';
 import {
   createLocation,
+  createVacationPolicy,
   deleteLocation,
+  deleteVacationPolicy,
   saveWorkSchedule,
   updateLocation,
+  updateVacationPolicy,
 } from './actions';
 
 vi.mock('next/headers', () => ({
@@ -173,4 +176,62 @@ describe('saveWorkSchedule', () => {
     expect(result).toMatchObject({ ok: false, error: { code: 'NOT_FOUND' } });
     expect(revalidatePath).not.toHaveBeenCalled();
   });
+});
+
+const policy = {
+  year: 2027,
+  annualDays: 22,
+  carryOverAllowed: true,
+  carryOverExpiryDate: '2028-04-30',
+};
+
+describe('createVacationPolicy', () => {
+  test('creates it in the company and refreshes the company page', async () => {
+    const result = await createVacationPolicy(3, policy);
+
+    expect(result).toEqual({ ok: true });
+    expect(revalidatePath).toHaveBeenCalledWith('/admin/companies/3');
+  });
+
+  test('returns field errors for an expiry date within the policy year', async () => {
+    const result = await createVacationPolicy(3, {
+      ...policy,
+      carryOverExpiryDate: '2027-06-30',
+    });
+
+    expect(result).toMatchObject({
+      ok: false,
+      error: {
+        code: 'VALIDATION_ERROR',
+        fieldErrors: { carryOverExpiryDate: 'Pick a date after 2027.' },
+      },
+    });
+  });
+
+  test('returns the duplicate error when the year already has a policy', async () => {
+    server.use(
+      http.post(`${BACKEND}/companies/:companyId/vacation-policies`, () =>
+        problem(409, { code: 'DUPLICATE' }),
+      ),
+    );
+
+    const result = await createVacationPolicy(3, policy);
+
+    expect(result).toMatchObject({ ok: false, error: { code: 'DUPLICATE' } });
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+});
+
+test('updateVacationPolicy updates it and refreshes the company page', async () => {
+  const result = await updateVacationPolicy(3, 21, policy);
+
+  expect(result).toEqual({ ok: true });
+  expect(revalidatePath).toHaveBeenCalledWith('/admin/companies/3');
+});
+
+test('deleteVacationPolicy deletes it and refreshes the company page', async () => {
+  const result = await deleteVacationPolicy(3, 21);
+
+  expect(result).toEqual({ ok: true });
+  expect(revalidatePath).toHaveBeenCalledWith('/admin/companies/3');
 });

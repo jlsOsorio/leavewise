@@ -121,6 +121,29 @@ export const handlers: RequestHandler[] = [
       }),
   ),
 
+  http.post(
+    backend('/companies/:companyId/vacation-policies'),
+    async ({ params, request }) =>
+      HttpResponse.json(
+        {
+          id: 21,
+          companyId: Number(params.companyId),
+          ...((await request.json()) as object),
+        },
+        { status: 201 },
+      ),
+  ),
+  http.put(backend('/vacation-policies/:id'), async ({ params, request }) =>
+    HttpResponse.json({
+      id: Number(params.id),
+      ...((await request.json()) as object),
+    }),
+  ),
+  http.delete(
+    backend('/vacation-policies/:id'),
+    () => new HttpResponse(null, { status: 204 }),
+  ),
+
   http.post(backend('/companies/:companyId/locations'), async ({ request }) =>
     HttpResponse.json(
       { id: 11, ...((await request.json()) as object) },

@@ -1,45 +1,27 @@
-import { ArrowLeft, Plus } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
-import { type Column, DataTable } from '@/components/layout/data-table';
 import { PageHeader } from '@/components/layout/page-header';
-import { Button } from '@/components/ui/button';
 import { ApiError } from '@/lib/api/api-error';
 import type { Company } from '@/lib/api/companies';
 import type { LocationDetails } from '@/lib/api/locations';
 import { resourceIdSchema } from '@/lib/api/mutate';
 import type { Page } from '@/lib/api/page';
 import { serverApi } from '@/lib/api/server';
+import type { VacationPolicy } from '@/lib/api/vacation-policies';
 import type { WorkSchedule } from '@/lib/api/work-schedules';
 import { pageParam } from '@/lib/search-params';
-import { LocationFormDialog } from './_components/location-form-dialog';
-import { LocationRowActions } from './_components/location-row-actions';
-import { municipalityLabel } from './_components/municipality-label';
+import { LocationsSection } from './_components/locations-section';
+import { PoliciesSection } from './_components/policies-section';
 import { WorkScheduleCard } from './_components/work-schedule-card';
 
 export const metadata: Metadata = { title: 'Company details' };
 
 const COMPANIES_PATH = '/admin/companies';
 
-const COLUMNS: Column<LocationDetails>[] = [
-  { key: 'name', header: 'Name', cell: (row) => row.name },
-  { key: 'address', header: 'Address', cell: (row) => row.address ?? '—' },
-  {
-    key: 'municipality',
-    header: 'Municipality',
-    cell: (row) => municipalityLabel(row.municipality),
-  },
-  {
-    key: 'actions',
-    header: 'Actions',
-    align: 'right',
-    cell: (row) => <LocationRowActions location={row} />,
-  },
-];
-
-export default async function CompanyLocationsPage({
+export default async function CompanyDetailsPage({
   params,
   searchParams,
 }: PageProps<'/admin/companies/[id]'>) {
@@ -48,20 +30,34 @@ export default async function CompanyLocationsPage({
     notFound();
   }
   const companyId = parsedId.data;
-  const page = pageParam((await searchParams).page);
+  const query = await searchParams;
+  const locationPage = pageParam(query.page);
+  const policyPage = pageParam(query.policyPage);
 
-  const [company, schedule, locations] = await orNotFound(
+  const [company, schedule, policies, locations] = await orNotFound(
     Promise.all([
       serverApi<Company>(`/companies/${companyId}`),
       findWorkSchedule(companyId),
+      serverApi<Page<VacationPolicy>>(
+        `/companies/${companyId}/vacation-policies`,
+        { query: { page: policyPage, sort: 'year,desc' } },
+      ),
       serverApi<Page<LocationDetails>>(`/companies/${companyId}/locations`, {
-        query: { page, sort: 'name,asc' },
+        query: { page: locationPage, sort: 'name,asc' },
       }),
     ]),
   );
 
-  function pageHref(target: number): string {
-    return `${COMPANIES_PATH}/${companyId}?page=${target}`;
+  function pageHref(pages: { page: number; policyPage: number }): string {
+    return `${COMPANIES_PATH}/${companyId}?page=${pages.page}&policyPage=${pages.policyPage}`;
+  }
+
+  function locationPageHref(target: number): string {
+    return pageHref({ page: target, policyPage });
+  }
+
+  function policyPageHref(target: number): string {
+    return pageHref({ page: locationPage, policyPage: target });
   }
 
   return (
@@ -75,45 +71,25 @@ export default async function CompanyLocationsPage({
       </Link>
       <PageHeader
         title={company.name}
-        description="The company's work schedule and its locations."
+        description="The company's work schedule, vacation policies and locations."
       />
       <WorkScheduleCard companyId={companyId} schedule={schedule} />
-      <section aria-labelledby="locations-heading">
-        <div className="mb-4 flex flex-wrap items-end justify-between gap-4">
-          <div className="space-y-1">
-            <h2 id="locations-heading" className="text-lg">
-              Locations
-            </h2>
-            <p className="text-muted-foreground">
-              The municipality of each location decides its municipal holiday.
-            </p>
-          </div>
-          <LocationFormDialog companyId={companyId}>
-            <Button>
-              <Plus aria-hidden />
-              New location
-            </Button>
-          </LocationFormDialog>
-        </div>
-        <DataTable
-          caption={`Locations of ${company.name}`}
-          columns={COLUMNS}
-          rows={locations.content}
-          rowKey={(row) => row.id}
-          pageInfo={locations}
-          pageHref={pageHref}
-          empty={
-            <p className="text-center text-muted-foreground">
-              No locations yet.
-            </p>
-          }
-        />
-      </section>
+      <PoliciesSection
+        companyId={companyId}
+        companyName={company.name}
+        policies={policies}
+        pageHref={policyPageHref}
+      />
+      <LocationsSection
+        companyId={companyId}
+        companyName={company.name}
+        locations={locations}
+        pageHref={locationPageHref}
+      />
     </>
   );
 }
 
-// A company without a schedule yet is not an error: the card falls back to Monday to Friday (BR-5)
 async function findWorkSchedule(
   companyId: number,
 ): Promise<WorkSchedule | null> {

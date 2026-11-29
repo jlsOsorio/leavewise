@@ -7,7 +7,7 @@
 ```
 src/app/(auth)/login, (auth)/register
 src/app/(app)/layout.tsx (header), page.tsx (placeholder home until the calendar, M4), calendar (home), vacations, imports, imports/[id], suggestions, profile
-src/app/(app)/admin/{companies, companies/[id] (work schedule + locations), municipalities, users, holidays, policies, entitlements, approvals}
+src/app/(app)/admin/{companies, companies/[id] (work schedule + vacation policies + locations), municipalities, users, holidays, entitlements, approvals}
 src/app/api/auth/companies/route.ts (picker search), api/auth/companies/[id]/locations/route.ts (location select), api/admin/municipalities/route.ts (location dialog picker)
 src/app/api/imports/route.ts (upload), api/imports/[id]/events/route.ts (SSE proxy), api/imports/template/route.ts
 src/lib/api/{server.ts, errors.ts, media-type.ts, action-result.ts}  src/lib/auth/ (actions.ts: login, registration, logout)  src/lib/schemas/  src/lib/dates.ts
@@ -33,7 +33,7 @@ src/test/{setup.ts, utils.tsx (custom render, when needed), msw/{handlers.ts, se
 - **Suggestions:** "Generate for {year}" button; cards with the dates to request, days, the block of days off (start–end, length), reason, Accept and Dismiss. This should be triggered by the user, not automatically.
 - **Imports:** dropzone (xlsx, 5 MB), template download, history table. Detail page: live status (SSE), counters, paged error table (row, message).
 - **Profile:** edit name, contact, NIF; change password.
-- **Admin:** paginated data tables with create/edit dialogs per entity; Approvals (PENDING vacations, approve/reject); Holidays with "Generate national holidays for year"; entitlement form prefilled from the policy (BR-8); work-schedule editor with 7 toggles on the company page (no schedule yet → Mon–Fri prefilled, BR-5); companies management; users management.
+- **Admin:** paginated data tables with create/edit dialogs per entity; Approvals (PENDING vacations, approve/reject); Holidays with "Generate national holidays for year"; entitlement form prefilled from the policy (BR-8); work-schedule editor with 7 toggles on the company page (no schedule yet → Mon–Fri prefilled, BR-5); vacation policies table + dialog on the company page (own `policyPage` param); companies management; users management.
 
 ## Patterns
 
