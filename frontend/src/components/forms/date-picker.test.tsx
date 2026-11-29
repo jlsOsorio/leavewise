@@ -43,4 +43,23 @@ describe('DatePicker', () => {
       within(screen.getAllByRole('gridcell')[0]).getByRole('button'),
     ).toHaveAccessibleName(/March 27th, 2028/);
   });
+
+  test('jumps to another month and year through the dropdowns', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<DatePicker id="expiry" value="2028-04-30" onChange={onChange} />);
+
+    await user.click(screen.getByRole('button', { name: /30\/04\/2028/ }));
+    await user.selectOptions(
+      screen.getByRole('combobox', { name: /year/i }),
+      '2032',
+    );
+    await user.selectOptions(
+      screen.getByRole('combobox', { name: /month/i }),
+      '2',
+    );
+    await user.click(screen.getByRole('button', { name: /March 10th, 2032/ }));
+
+    expect(onChange).toHaveBeenCalledWith('2032-03-10');
+  });
 });

@@ -10,14 +10,24 @@ export function CompanyLocationsPageSkeleton() {
         <Skeleton className="h-5 w-96 max-w-full" />
       </div>
       <WorkScheduleCardSkeleton />
-      <div className="mb-4 flex flex-wrap items-end justify-between gap-4">
-        <div className="space-y-2">
-          <Skeleton className="h-6 w-28" />
-          <Skeleton className="h-5 w-96 max-w-full" />
-        </div>
-        <Skeleton className="h-8 w-36" />
+      <div className="mb-8">
+        <SectionHeaderSkeleton />
+        <TableSkeleton columns={5} />
       </div>
+      <SectionHeaderSkeleton />
       <TableSkeleton columns={4} />
+    </div>
+  );
+}
+
+function SectionHeaderSkeleton() {
+  return (
+    <div className="mb-4 flex flex-wrap items-end justify-between gap-4">
+      <div className="space-y-2">
+        <Skeleton className="h-6 w-36" />
+        <Skeleton className="h-5 w-96 max-w-full" />
+      </div>
+      <Skeleton className="h-8 w-36" />
     </div>
   );
 }

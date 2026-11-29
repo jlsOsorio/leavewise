@@ -13,6 +13,9 @@ import {
 import { formatDate, parseIsoDate, toIsoDate } from '@/lib/dates';
 
 const MONDAY = 1;
+const DECEMBER = 11;
+
+const YEARS_AROUND_TODAY = 10;
 
 type DatePickerProps = {
   id: string;
@@ -23,6 +26,8 @@ type DatePickerProps = {
   disabled?: boolean;
   invalid?: boolean;
   describedBy?: string;
+  startYear?: number;
+  endYear?: number;
 };
 
 export function DatePicker({
@@ -34,9 +39,23 @@ export function DatePicker({
   disabled = false,
   invalid = false,
   describedBy,
+  startYear,
+  endYear,
 }: DatePickerProps) {
   const [open, setOpen] = useState(false);
+  const [currentYear] = useState(() => new Date().getFullYear());
+
   const selected = value ? (parseIsoDate(value) ?? undefined) : undefined;
+  const selectedYear = selected?.getFullYear() ?? currentYear;
+
+  const firstYear = Math.min(
+    startYear ?? currentYear - YEARS_AROUND_TODAY,
+    selectedYear,
+  );
+  const lastYear = Math.max(
+    endYear ?? currentYear + YEARS_AROUND_TODAY,
+    selectedYear,
+  );
 
   function handleSelect(date: Date | undefined) {
     onChange(date ? toIsoDate(date) : null);
@@ -74,6 +93,9 @@ export function DatePicker({
           mode="single"
           selected={selected}
           defaultMonth={selected}
+          captionLayout="dropdown"
+          startMonth={new Date(firstYear, 0)}
+          endMonth={new Date(lastYear, DECEMBER)}
           onSelect={handleSelect}
           weekStartsOn={MONDAY}
           autoFocus
