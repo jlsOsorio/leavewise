@@ -12,12 +12,14 @@ import type { LocationDetails } from '@/lib/api/locations';
 import { resourceIdSchema } from '@/lib/api/mutate';
 import type { Page } from '@/lib/api/page';
 import { serverApi } from '@/lib/api/server';
+import type { WorkSchedule } from '@/lib/api/work-schedules';
 import { pageParam } from '@/lib/search-params';
 import { LocationFormDialog } from './_components/location-form-dialog';
 import { LocationRowActions } from './_components/location-row-actions';
 import { municipalityLabel } from './_components/municipality-label';
+import { WorkScheduleCard } from './_components/work-schedule-card';
 
-export const metadata: Metadata = { title: 'Company locations' };
+export const metadata: Metadata = { title: 'Company details' };
 
 const COMPANIES_PATH = '/admin/companies';
 
@@ -48,9 +50,10 @@ export default async function CompanyLocationsPage({
   const companyId = parsedId.data;
   const page = pageParam((await searchParams).page);
 
-  const [company, locations] = await orNotFound(
+  const [company, schedule, locations] = await orNotFound(
     Promise.all([
       serverApi<Company>(`/companies/${companyId}`),
+      findWorkSchedule(companyId),
       serverApi<Page<LocationDetails>>(`/companies/${companyId}/locations`, {
         query: { page, sort: 'name,asc' },
       }),
@@ -72,29 +75,58 @@ export default async function CompanyLocationsPage({
       </Link>
       <PageHeader
         title={company.name}
-        description="The company's locations and the municipality each one is in."
-        actions={
+        description="The company's work schedule and its locations."
+      />
+      <WorkScheduleCard companyId={companyId} schedule={schedule} />
+      <section aria-labelledby="locations-heading">
+        <div className="mb-4 flex flex-wrap items-end justify-between gap-4">
+          <div className="space-y-1">
+            <h2 id="locations-heading" className="text-lg">
+              Locations
+            </h2>
+            <p className="text-muted-foreground">
+              The municipality of each location decides its municipal holiday.
+            </p>
+          </div>
           <LocationFormDialog companyId={companyId}>
             <Button>
               <Plus aria-hidden />
               New location
             </Button>
           </LocationFormDialog>
-        }
-      />
-      <DataTable
-        caption={`Locations of ${company.name}`}
-        columns={COLUMNS}
-        rows={locations.content}
-        rowKey={(row) => row.id}
-        pageInfo={locations}
-        pageHref={pageHref}
-        empty={
-          <p className="text-center text-muted-foreground">No locations yet.</p>
-        }
-      />
+        </div>
+        <DataTable
+          caption={`Locations of ${company.name}`}
+          columns={COLUMNS}
+          rows={locations.content}
+          rowKey={(row) => row.id}
+          pageInfo={locations}
+          pageHref={pageHref}
+          empty={
+            <p className="text-center text-muted-foreground">
+              No locations yet.
+            </p>
+          }
+        />
+      </section>
     </>
   );
+}
+
+// A company without a schedule yet is not an error: the card falls back to Monday to Friday (BR-5)
+async function findWorkSchedule(
+  companyId: number,
+): Promise<WorkSchedule | null> {
+  try {
+    return await serverApi<WorkSchedule>(
+      `/companies/${companyId}/work-schedule`,
+    );
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) {
+      return null;
+    }
+    throw error;
+  }
 }
 
 async function orNotFound<T>(request: Promise<T>): Promise<T> {

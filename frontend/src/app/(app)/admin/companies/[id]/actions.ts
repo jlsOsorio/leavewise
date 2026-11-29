@@ -4,6 +4,10 @@ import { type ActionResult, validationFailure } from '@/lib/api/action-result';
 import { mutate, resourceIdSchema } from '@/lib/api/mutate';
 import { serverApi } from '@/lib/api/server';
 import { type LocationInput, locationSchema } from '@/lib/schemas/location';
+import {
+  type WorkScheduleInput,
+  workScheduleSchema,
+} from '@/lib/schemas/work-schedule';
 
 function companyPath(companyId: number): string {
   return `/admin/companies/${companyId}`;
@@ -57,6 +61,26 @@ export async function deleteLocation(
   const locationId = resourceIdSchema.parse(id);
   return mutate(
     () => serverApi<void>(`/locations/${locationId}`, { method: 'DELETE' }),
+    companyPath(validCompanyId),
+  );
+}
+
+// Creates the company's schedule on the first save and replaces it afterwards
+export async function saveWorkSchedule(
+  companyId: number,
+  input: WorkScheduleInput,
+): Promise<ActionResult> {
+  const parsed = workScheduleSchema.safeParse(input);
+  if (!parsed.success) {
+    return validationFailure(parsed.error);
+  }
+  const validCompanyId = resourceIdSchema.parse(companyId);
+  return mutate(
+    () =>
+      serverApi(`/companies/${validCompanyId}/work-schedule`, {
+        method: 'PUT',
+        body: parsed.data,
+      }),
     companyPath(validCompanyId),
   );
 }

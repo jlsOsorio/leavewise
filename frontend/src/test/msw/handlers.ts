@@ -111,6 +111,16 @@ export const handlers: RequestHandler[] = [
     () => new HttpResponse(null, { status: 204 }),
   ),
 
+  http.put(
+    backend('/companies/:companyId/work-schedule'),
+    async ({ params, request }) =>
+      HttpResponse.json({
+        id: 9,
+        companyId: Number(params.companyId),
+        ...((await request.json()) as object),
+      }),
+  ),
+
   http.post(backend('/companies/:companyId/locations'), async ({ request }) =>
     HttpResponse.json(
       { id: 11, ...((await request.json()) as object) },

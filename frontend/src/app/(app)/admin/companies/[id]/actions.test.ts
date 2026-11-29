@@ -3,7 +3,13 @@ import { http, HttpResponse } from 'msw';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { server } from '@/test/msw/server';
-import { createLocation, deleteLocation, updateLocation } from './actions';
+import { DEFAULT_WORK_SCHEDULE_DAYS } from '@/lib/api/work-schedules';
+import {
+  createLocation,
+  deleteLocation,
+  saveWorkSchedule,
+  updateLocation,
+} from './actions';
 
 vi.mock('next/headers', () => ({
   cookies: async () => ({
@@ -130,5 +136,41 @@ describe('deleteLocation', () => {
       ok: false,
       error: { code: 'RESOURCE_IN_USE' },
     });
+  });
+});
+
+describe('saveWorkSchedule', () => {
+  const schedule = { name: 'Standard week', days: DEFAULT_WORK_SCHEDULE_DAYS };
+
+  test('saves it and refreshes the company page', async () => {
+    const result = await saveWorkSchedule(3, schedule);
+
+    expect(result).toEqual({ ok: true });
+    expect(revalidatePath).toHaveBeenCalledWith('/admin/companies/3');
+  });
+
+  test('returns field errors for invalid input', async () => {
+    const result = await saveWorkSchedule(3, { ...schedule, name: ' ' });
+
+    expect(result).toMatchObject({
+      ok: false,
+      error: {
+        code: 'VALIDATION_ERROR',
+        fieldErrors: { name: 'Enter the name.' },
+      },
+    });
+  });
+
+  test('returns not found when the company no longer exists', async () => {
+    server.use(
+      http.put(`${BACKEND}/companies/:companyId/work-schedule`, () =>
+        problem(404, { code: 'NOT_FOUND' }),
+      ),
+    );
+
+    const result = await saveWorkSchedule(3, schedule);
+
+    expect(result).toMatchObject({ ok: false, error: { code: 'NOT_FOUND' } });
+    expect(revalidatePath).not.toHaveBeenCalled();
   });
 });
