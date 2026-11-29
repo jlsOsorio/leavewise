@@ -21,35 +21,37 @@ Registration checks, in order: unknown `companyId` → 404 `NOT_FOUND`; location
 
 ## Me
 
-| Method      | Path               | Access | Notes                                                                                            |
-| ----------- | ------------------ | ------ | ------------------------------------------------------------------------------------------------ |
+| Method      | Path               | Access | Notes                                                                                                             |
+| ----------- | ------------------ | ------ | ----------------------------------------------------------------------------------------------------------------- |
 | GET / PATCH | /me                | U      | GET → `{id,name,email,nif,contact,role,company:{id,name},companyLocation:{id,name}}`; PATCH: `name, contact, nif` |
-| PUT         | /me/password       | U      | `{currentPassword,newPassword}` → 204; revokes refresh tokens                                    |
-| GET         | /me/company        | U      | company, location + municipality, work schedule, current-year policy                             |
-| GET         | /me/holidays?year= | U      | Page of applicable holidays (BR-6)                                                               |
-| GET         | /me/entitlements   | U      | Page                                                                                             |
-| GET         | /me/balance?year=  | U      | `{year,annualDays,carriedOverDays,carriedOverExpiryDate,acceptedDays,pendingDays,availableDays}` |
+| PUT         | /me/password       | U      | `{currentPassword,newPassword}` → 204; revokes refresh tokens                                                     |
+| GET         | /me/company        | U      | company, location + municipality, work schedule, current-year policy                                              |
+| GET         | /me/holidays?year= | U      | Page of applicable holidays (BR-6)                                                                                |
+| GET         | /me/entitlements   | U      | Page                                                                                                              |
+| GET         | /me/balance?year=  | U      | `{year,annualDays,carriedOverDays,carriedOverExpiryDate,acceptedDays,pendingDays,availableDays}`                  |
 
 ## Administration
 
-| Method    | Path                                                       | Access         | Notes                                                                     |
-| --------- | ---------------------------------------------------------- | -------------- | ------------------------------------------------------------------------- |
-| CRUD      | /companies[/{id}]?q                                        | A (GET: U own) | `{name}`; see below                                                       |
-| CRUD      | /companies/{id}/locations, /locations/{id}                 | A              | `{name,address?,municipalityId}`; see below                               |
-| CRUD      | /municipalities[/{id}]?q                                   | A (GET: U)     | `{name,district,country?}`, blank country → Portugal; see below           |
-| GET / PUT | /companies/{id}/work-schedule                              | A (GET: U own) | PUT `{name, days:[{dayOfWeek,isWorkingDay}]}`, exactly 7 entries (upsert) |
-| CRUD      | /companies/{id}/vacation-policies, /vacation-policies/{id} | A (GET: U own) |                                                                           |
-| CRUD      | /holidays[/{id}]?year&municipalityId&type                  | A              |                                                                           |
-| POST      | /holidays/generation?year=                                 | A              | → 200 `{created}`                                                         |
-| CRUD      | /users[/{id}]?companyId&role&active&q                      | A              | PUT may change role, company, location, isActive                          |
-| PUT       | /users/{id}/password                                       | A              | reset → 204; revokes refresh tokens                                       |
-| CRUD      | /users/{id}/entitlements, /entitlements/{id}               | A              | unique (user, year)                                                       |
+| Method    | Path                                                            | Access         | Notes                                                                     |
+| --------- | --------------------------------------------------------------- | -------------- | ------------------------------------------------------------------------- |
+| CRUD      | /companies[/{id}]?q                                             | A (GET: U own) | `{name}`; see below                                                       |
+| CRUD      | /companies/{id}/locations, /locations/{id}                      | A              | `{name,address?,municipalityId}`; see below                               |
+| CRUD      | /municipalities[/{id}]?q                                        | A (GET: U)     | `{name,district,country?}`, blank country → Portugal; see below           |
+| GET / PUT | /companies/{id}/work-schedule                                   | A (GET: U own) | PUT `{name, days:[{dayOfWeek,isWorkingDay}]}`, exactly 7 entries (upsert) |
+| CRUD      | /companies/{id}/vacation-policies?year, /vacation-policies/{id} | A (GET: U own) | `{year,annualDays,carryOverAllowed,carryOverExpiryDate?}`; see below      |
+| CRUD      | /holidays[/{id}]?year&municipalityId&type                       | A              |                                                                           |
+| POST      | /holidays/generation?year=                                      | A              | → 200 `{created}`                                                         |
+| CRUD      | /users[/{id}]?companyId&role&active&q                           | A              | PUT may change role, company, location, isActive                          |
+| PUT       | /users/{id}/password                                            | A              | reset → 204; revokes refresh tokens                                       |
+| CRUD      | /users/{id}/entitlements, /entitlements/{id}                    | A              | unique (user, year)                                                       |
 
 Companies: `q` = case-insensitive contains on name; sort `name` only. The list is ADMIN only; a USER may GET only their own company by id (another id → 404). Names are unique (`DUPLICATE`). Deleting a company with users → `RESOURCE_IN_USE` (BR-15); its locations, schedule and policies are deleted with it.
 
 Locations: list (POST creates under the company; `Location` points to `/locations/{id}`) sorts by `name` only. Response `{id,companyId,name,address,municipality:{id,name,district,country}}`. The company can't be changed. Unknown company or municipality → 404 `NOT_FOUND`; name unique within the company (`DUPLICATE`); deleting a location with users → `RESOURCE_IN_USE` (BR-15).
 
 Work schedule: one per company. Response `{id,companyId,name,days:[{dayOfWeek,isWorkingDay}]}` with `days` ordered 1 (Monday) … 7 (Sunday). GET: ADMIN any company, USER only their own (another company → 404); no schedule yet → 404 `NOT_FOUND` (callers fall back to Mon–Fri, BR-5). PUT creates or replaces it and returns 200 either way; `days` must hold exactly 7 entries, each `dayOfWeek` 1..7 once (`VALIDATION_ERROR` on `days`). Unknown company → 404. Deleted with its company.
+
+Vacation policies: list (POST creates under the company; `Location` points to `/vacation-policies/{id}`) sorts by `year` only, newest first by default; `year` filters to that year (used to prefill entitlements, BR-8). Response `{id,companyId,year,annualDays,carryOverAllowed,carryOverExpiryDate}`. GET (list and item): ADMIN any, USER only their company's (another company → 404). `year` ≥ 2021, `annualDays` ≥ 1; `carryOverExpiryDate` is optional, allowed only when `carryOverAllowed` and must fall after the policy year (`VALIDATION_ERROR` on that field). One policy per company and year (`DUPLICATE`, BR-13). The company can't be changed; unknown company → 404. Deleted with its company.
 
 Municipalities: `q` = case-insensitive contains on name; sort `name` (default), `district`, `country`. Name + district + country are unique ignoring case (`DUPLICATE`); deleting one still used by a location or holiday → `RESOURCE_IN_USE` (BR-15).
 
