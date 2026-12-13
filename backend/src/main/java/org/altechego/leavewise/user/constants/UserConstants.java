@@ -1,5 +1,7 @@
 package org.altechego.leavewise.user.constants;
 
+import java.util.Set;
+
 import lombok.experimental.UtilityClass;
 
 @UtilityClass
@@ -14,4 +16,7 @@ public class UserConstants {
     public static final String NIF_UNIQUE_CONSTRAINT = "uk_lw_user_nif";
 
     public static final String ME_PATH = "/api/me";
+    public static final String BASE_PATH = "/api/users";
+    public static final String DEFAULT_SORT = "name";
+    public static final Set<String> SORTABLE_FIELDS = Set.of(DEFAULT_SORT, "email", "createdAt");
 }

@@ -3,10 +3,14 @@ package org.altechego.leavewise.user.repository;
 import java.util.Optional;
 
 import org.altechego.leavewise.user.entity.LwUser;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 
-public interface LwUserRepository extends JpaRepository<LwUser, Long> {
+public interface LwUserRepository extends JpaRepository<LwUser, Long>, JpaSpecificationExecutor<LwUser> {
 
     Optional<LwUser> findByEmail(String email);
 
@@ -20,4 +24,8 @@ public interface LwUserRepository extends JpaRepository<LwUser, Long> {
 
     @EntityGraph(attributePaths = {"company", "companyLocation"})
     Optional<LwUser> findWithCompanyAndLocationById(Long id);
+
+    @Override
+    @EntityGraph(attributePaths = {"company", "companyLocation"})
+    Page<LwUser> findAll(Specification<LwUser> specification, Pageable pageable);
 }

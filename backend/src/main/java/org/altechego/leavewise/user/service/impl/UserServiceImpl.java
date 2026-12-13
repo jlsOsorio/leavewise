@@ -4,11 +4,14 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.altechego.leavewise.common.exception.ConstraintViolations;
 import org.altechego.leavewise.common.security.Role;
+import org.altechego.leavewise.common.web.PageResponse;
 import org.altechego.leavewise.company.exception.CompanyNotFoundException;
 import org.altechego.leavewise.company.repository.CompanyRepository;
 import org.altechego.leavewise.location.repository.CompanyLocationRepository;
 import org.altechego.leavewise.user.constants.UserConstants;
 import org.altechego.leavewise.user.dto.MeResponse;
+import org.altechego.leavewise.user.dto.UserDetailsResponse;
+import org.altechego.leavewise.user.dto.UserFilter;
 import org.altechego.leavewise.user.dto.UserRegistrationRequest;
 import org.altechego.leavewise.user.dto.UserResponse;
 import org.altechego.leavewise.user.entity.LwUser;
@@ -18,9 +21,11 @@ import org.altechego.leavewise.user.exception.NifTakenException;
 import org.altechego.leavewise.user.exception.UserNotFoundException;
 import org.altechego.leavewise.user.mapper.UserMapper;
 import org.altechego.leavewise.user.repository.LwUserRepository;
+import org.altechego.leavewise.user.repository.UserSpecifications;
 import org.altechego.leavewise.user.service.UserService;
 import org.altechego.leavewise.user.util.EmailNormalizer;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Pageable;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -101,6 +106,19 @@ public class UserServiceImpl implements UserService {
         return lwUserRepository.findWithCompanyAndLocationById(userId)
                 .map(userMapper::toMeResponse)
                 .orElseThrow(() -> new UserNotFoundException(userId));
+    }
+
+    @Override
+    public PageResponse<UserDetailsResponse> findAll(UserFilter filter, Pageable pageable) {
+        var users = lwUserRepository.findAll(UserSpecifications.matching(filter), pageable);
+        return PageResponse.from(users.map(userMapper::toDetailsResponse));
+    }
+
+    @Override
+    public UserDetailsResponse findById(Long id) {
+        return lwUserRepository.findWithCompanyAndLocationById(id)
+                .map(userMapper::toDetailsResponse)
+                .orElseThrow(() -> new UserNotFoundException(id));
     }
 
     // A concurrent registration can pass the exists checks; the unique constraints still reject it
