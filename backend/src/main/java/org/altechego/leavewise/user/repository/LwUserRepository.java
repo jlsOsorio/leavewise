@@ -2,6 +2,7 @@ package org.altechego.leavewise.user.repository;
 
 import java.util.Optional;
 
+import org.altechego.leavewise.common.security.Role;
 import org.altechego.leavewise.user.entity.LwUser;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -17,6 +18,12 @@ public interface LwUserRepository extends JpaRepository<LwUser, Long>, JpaSpecif
     boolean existsByEmail(String email);
 
     boolean existsByNif(String nif);
+
+    boolean existsByEmailAndIdNot(String email, Long id);
+
+    boolean existsByNifAndIdNot(String nif, Long id);
+
+    long countByRoleAndActiveTrue(Role role);
 
     boolean existsByCompanyId(Long companyId);
 

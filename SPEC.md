@@ -25,14 +25,14 @@ Web app for employees of Portuguese companies to manage vacations.
 
 ## 2. Stack
 
-| Area       | Tech                                                                                                                                                                                                                                                                                              |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Frontend   | Next.js 16 (App Router, Turbopack, `src/`), React 19, TypeScript (strict), TailwindCSS v4, shadcn/ui (Calendar = react-day-picker, forms = shadcn Field + react-hook-form `Controller` + @hookform/resolvers; shadcn's old `Form` is deprecated; toasts = Sonner), Lucide React, Zod, Vitest + Testing Library + MSW, ESLint + Prettier, Playwright                                                     |
+| Area       | Tech                                                                                                                                                                                                                                                                                                                                                         |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Frontend   | Next.js 16 (App Router, Turbopack, `src/`), React 19, TypeScript (strict), TailwindCSS v4, shadcn/ui (Calendar = react-day-picker, forms = shadcn Field + react-hook-form `Controller` + @hookform/resolvers; shadcn's old `Form` is deprecated; toasts = Sonner), Lucide React, Zod, Vitest + Testing Library + MSW, ESLint + Prettier, Playwright          |
 | Backend    | Java 25, Spring Boot 4 (Spring Framework 7, Spring Security 7, Jackson 3), Maven (wrapper `./mvnw`), Spring Web MVC, Spring Data JPA, Validation, Spring AMQP, OAuth2 Resource Server (Nimbus JWT), Lombok, MapStruct, Flyway, Apache POI (`poi-ooxml`), Anthropic Java SDK (`anthropic-java`, optional AI reason), Actuator, springdoc-openapi 3 (dev only) |
-| Data/infra | PostgreSQL 18, RabbitMQ 4 (management image), Docker, Docker Compose                                                                                                                                                                                                                              |
-| Tests (BE) | JUnit 5, Mockito, AssertJ, Testcontainers (PostgreSQL, RabbitMQ) via `spring-boot-testcontainers` + `@ServiceConnection`                                                                                                                                                                          |
-| CI/CD      | GitHub Actions; images pushed to GHCR                                                                                                                                                                                                                                                             |
-| Runtime    | Node 24 LTS, Temurin 25                                                                                                                                                                                                                                                                           |
+| Data/infra | PostgreSQL 18, RabbitMQ 4 (management image), Docker, Docker Compose                                                                                                                                                                                                                                                                                         |
+| Tests (BE) | JUnit 5, Mockito, AssertJ, Testcontainers (PostgreSQL, RabbitMQ) via `spring-boot-testcontainers` + `@ServiceConnection`                                                                                                                                                                                                                                     |
+| CI/CD      | GitHub Actions; images pushed to GHCR                                                                                                                                                                                                                                                                                                                        |
+| Runtime    | Node 24 LTS, Temurin 25                                                                                                                                                                                                                                                                                                                                      |
 
 ### Version gotchas (must follow)
 
@@ -96,18 +96,18 @@ Browser ──(same-origin, httpOnly cookies)──> Next.js (BFF: RSC, Server A
 
 RFC 9457 `ProblemDetail` from a `@RestControllerAdvice`, with extra properties `code`, `timestamp` (ISO-8601 UTC) and, for validation, `errors:[{field,message}]`. The frontend maps `code` to English messages in `lib/api/errors.ts`.
 
-| HTTP | Codes                                                                                                                                                                      |
-| ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 400  | `VALIDATION_ERROR`, `INVALID_FILE`, `UNSUPPORTED_API_VERSION`                                                                                                              |
-| 401  | `UNAUTHENTICATED`, `INVALID_CREDENTIALS`, `INVALID_REFRESH_TOKEN`                                                                                                          |
-| 403  | `FORBIDDEN`, `ACCOUNT_DISABLED`                                                                                                                                            |
-| 404  | `NOT_FOUND`                                                                                                                                                                |
-| 405  | `METHOD_NOT_ALLOWED`                                                                                                                                                       |
-| 406  | `NOT_ACCEPTABLE`                                                                                                                                                           |
-| 409  | `EMAIL_TAKEN`, `NIF_TAKEN`, `DUPLICATE`, `RESOURCE_IN_USE`, `LAST_ADMIN`                                                                                                   |
-| 415  | `UNSUPPORTED_MEDIA_TYPE`                                                                                                                                                   |
-| 422  | `MULTI_YEAR_RANGE`, `NO_WORKING_DAYS`, `VACATION_OVERLAP`, `NO_ENTITLEMENT`, `INSUFFICIENT_BALANCE`, `PAST_DATE`, `INVALID_STATUS_TRANSITION`, `LOCATION_COMPANY_MISMATCH` |
-| 500  | `INTERNAL_ERROR`                                                                                                                                                           |
+| HTTP | Codes                                                                                                                                                                                      |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 400  | `VALIDATION_ERROR`, `INVALID_FILE`, `UNSUPPORTED_API_VERSION`                                                                                                                              |
+| 401  | `UNAUTHENTICATED`, `INVALID_CREDENTIALS`, `INVALID_REFRESH_TOKEN`                                                                                                                          |
+| 403  | `FORBIDDEN`, `ACCOUNT_DISABLED`                                                                                                                                                            |
+| 404  | `NOT_FOUND`                                                                                                                                                                                |
+| 405  | `METHOD_NOT_ALLOWED`                                                                                                                                                                       |
+| 406  | `NOT_ACCEPTABLE`                                                                                                                                                                           |
+| 409  | `EMAIL_TAKEN`, `NIF_TAKEN`, `DUPLICATE`, `RESOURCE_IN_USE`, `LAST_ADMIN`                                                                                                                   |
+| 415  | `UNSUPPORTED_MEDIA_TYPE`                                                                                                                                                                   |
+| 422  | `MULTI_YEAR_RANGE`, `NO_WORKING_DAYS`, `VACATION_OVERLAP`, `NO_ENTITLEMENT`, `INSUFFICIENT_BALANCE`, `PAST_DATE`, `INVALID_STATUS_TRANSITION`, `LOCATION_COMPANY_MISMATCH`, `SELF_LOCKOUT` |
+| 500  | `INTERNAL_ERROR`                                                                                                                                                                           |
 
 Backend: one `ErrorCode` enum holds these codes and their HTTP status. 405, 406, 415 and `UNSUPPORTED_API_VERSION` come from Spring MVC and signal a BFF bug, not a user error.
 
@@ -136,29 +136,29 @@ Backend: one `ErrorCode` enum holds these codes and their HTTP status. 405, 406,
 
 ## 8. Module Index (`docs/spec/`)
 
-| File                | Owns                                                                                      |
-| ------------------- | ----------------------------------------------------------------------------------------- |
+| File                | Owns                                                                                         |
+| ------------------- | -------------------------------------------------------------------------------------------- |
 | `security.md`       | tokens, refresh rotation, access policy, BFF cookies, `proxy.ts`, CSRF model, seeding (BR-2) |
-| `business-rules.md` | BR-1..16, balance formula, status machine                                                 |
-| `api.md`            | endpoint catalogue, `TokenPair`                                                           |
-| `holidays.md`       | Portuguese holiday generator and triggers                                                 |
-| `suggestions.md`    | suggestion engine, AI reason text                                                         |
-| `import.md`         | Excel upload, RabbitMQ topology, consumer, SSE                                            |
-| `frontend.md`       | page tree, UX per page, Playwright scenarios                                              |
-| `devops.md`         | Docker, compose, env vars, profiles, CI                                                   |
+| `business-rules.md` | BR-1..16, balance formula, status machine                                                    |
+| `api.md`            | endpoint catalogue, `TokenPair`                                                              |
+| `holidays.md`       | Portuguese holiday generator and triggers                                                    |
+| `suggestions.md`    | suggestion engine, AI reason text                                                            |
+| `import.md`         | Excel upload, RabbitMQ topology, consumer, SSE                                               |
+| `frontend.md`       | page tree, UX per page, Playwright scenarios                                                 |
+| `devops.md`         | Docker, compose, env vars, profiles, CI                                                      |
 
 ## 9. Milestones (in order; check off when done)
 
-|     | Milestone                                                                                         | Read                                                                                                     |
-| --- | ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| [x] | M0 Monorepo scaffold, compose, CI skeleton, Flyway V1, seed                                       | `devops.md`, `security.md` (seeding), `docs/data-model.md`                                               |
-| [x] | M1 Auth (register/login/refresh/logout), security config, BFF cookies + `proxy.ts`, app header    | `security.md`, `api.md` (auth, public, me), `business-rules.md` (BR-1, BR-3), `frontend.md` (auth pages) |
+|     | Milestone                                                                                                                    | Read                                                                                                     |
+| --- | ---------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| [x] | M0 Monorepo scaffold, compose, CI skeleton, Flyway V1, seed                                                                  | `devops.md`, `security.md` (seeding), `docs/data-model.md`                                               |
+| [x] | M1 Auth (register/login/refresh/logout), security config, BFF cookies + `proxy.ts`, app header                               | `security.md`, `api.md` (auth, public, me), `business-rules.md` (BR-1, BR-3), `frontend.md` (auth pages) |
 | [ ] | M2 Admin CRUD: municipalities, companies, locations, work schedule, policies, users, entitlements; app sidebar and user menu | `api.md`, `business-rules.md` (BR-8, 13, 14, 15), `frontend.md` (admin)                                  |
-| [ ] | M3 Holidays + generator; `PATCH /me` and `/me/*` endpoints                                        | `holidays.md`, `api.md` (holidays, me), `business-rules.md` (BR-6)                                       |
-| [ ] | M4 Vacations: calculator, balance, status machine, preview, calendar UI, approvals                | `business-rules.md`, `api.md` (vacations), `frontend.md` (calendar, vacations, approvals)                |
-| [ ] | M5 Import: storage, RabbitMQ, consumer, DLQ, SSE, UI                                              | `import.md`, `api.md` (imports), `frontend.md` (imports)                                                 |
-| [ ] | M6 Suggestions: engine, AI reason, UI                                                             | `suggestions.md`, `api.md` (suggestions), `frontend.md` (suggestions)                                    |
-| [ ] | M7 E2E suite, image publishing, README                                                            | `frontend.md` (Playwright), `devops.md` (CI)                                                             |
+| [ ] | M3 Holidays + generator; `PATCH /me` and `/me/*` endpoints                                                                   | `holidays.md`, `api.md` (holidays, me), `business-rules.md` (BR-6)                                       |
+| [ ] | M4 Vacations: calculator, balance, status machine, preview, calendar UI, approvals                                           | `business-rules.md`, `api.md` (vacations), `frontend.md` (calendar, vacations, approvals)                |
+| [ ] | M5 Import: storage, RabbitMQ, consumer, DLQ, SSE, UI                                                                         | `import.md`, `api.md` (imports), `frontend.md` (imports)                                                 |
+| [ ] | M6 Suggestions: engine, AI reason, UI                                                                                        | `suggestions.md`, `api.md` (suggestions), `frontend.md` (suggestions)                                    |
+| [ ] | M7 E2E suite, image publishing, README                                                                                       | `frontend.md` (Playwright), `devops.md` (CI)                                                             |
 
 From M3 onwards, earlier milestones are implemented: rely on their code, not their spec files, unless the task changes them.
 

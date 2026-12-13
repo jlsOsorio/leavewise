@@ -1,11 +1,14 @@
 package org.altechego.leavewise.user.service;
 
+import org.altechego.leavewise.common.security.AuthenticatedUser;
 import org.altechego.leavewise.common.web.PageResponse;
 import org.altechego.leavewise.user.dto.MeResponse;
+import org.altechego.leavewise.user.dto.UserCreateRequest;
 import org.altechego.leavewise.user.dto.UserDetailsResponse;
 import org.altechego.leavewise.user.dto.UserFilter;
 import org.altechego.leavewise.user.dto.UserRegistrationRequest;
 import org.altechego.leavewise.user.dto.UserResponse;
+import org.altechego.leavewise.user.dto.UserUpdateRequest;
 import org.springframework.data.domain.Pageable;
 
 public interface UserService {
@@ -19,4 +22,10 @@ public interface UserService {
     PageResponse<UserDetailsResponse> findAll(UserFilter filter, Pageable pageable);
 
     UserDetailsResponse findById(Long id);
+
+    UserDetailsResponse create(UserCreateRequest request);
+
+    UserDetailsResponse update(AuthenticatedUser actor, Long id, UserUpdateRequest request);
+
+    void delete(AuthenticatedUser actor, Long id);
 }
