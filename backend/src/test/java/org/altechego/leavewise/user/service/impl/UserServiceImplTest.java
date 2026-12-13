@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Optional;
 
 import org.altechego.leavewise.common.exception.ErrorCode;
+import org.altechego.leavewise.common.security.AuthenticatedUser;
 import org.altechego.leavewise.common.security.Role;
 import org.altechego.leavewise.company.dto.CompanyResponse;
 import org.altechego.leavewise.company.entity.Company;
@@ -22,8 +23,10 @@ import org.altechego.leavewise.location.dto.LocationSummaryResponse;
 import org.altechego.leavewise.location.entity.CompanyLocation;
 import org.altechego.leavewise.location.repository.CompanyLocationRepository;
 import org.altechego.leavewise.user.dto.MeResponse;
+import org.altechego.leavewise.user.dto.UserCreateRequest;
 import org.altechego.leavewise.user.dto.UserFilter;
 import org.altechego.leavewise.user.dto.UserRegistrationRequest;
+import org.altechego.leavewise.user.dto.UserUpdateRequest;
 import org.altechego.leavewise.user.entity.LwUser;
 import org.altechego.leavewise.user.mapper.UserMapper;
 import org.altechego.leavewise.user.repository.LwUserRepository;
@@ -50,6 +53,8 @@ class UserServiceImplTest {
 
     private static final long COMPANY_ID = 3L;
     private static final long LOCATION_ID = 11L;
+    private static final long USER_ID = 42L;
+    private static final AuthenticatedUser ACTOR = new AuthenticatedUser(1L, "admin@example.pt", Role.ADMIN, COMPANY_ID);
 
     @Mock
     private LwUserRepository lwUserRepository;
@@ -275,6 +280,192 @@ class UserServiceImplTest {
     }
 
 
+    @Test
+    void create_validRequest_shouldSaveActiveUserWithTheGivenRole() {
+        stubValidCompanyAndLocation();
+        stubReferences();
+        when(passwordEncoder.encode("secret-password")).thenReturn("{bcrypt}hash");
+        when(lwUserRepository.saveAndFlush(any(LwUser.class))).thenAnswer(call -> call.getArgument(0));
+
+        userService.create(new UserCreateRequest(
+                " Ana ", "Ana@Example.PT", "secret-password", null, null, Role.ADMIN, COMPANY_ID, LOCATION_ID));
+
+        var saved = ArgumentCaptor.forClass(LwUser.class);
+        verify(lwUserRepository).saveAndFlush(saved.capture());
+        assertThat(saved.getValue())
+                .extracting(LwUser::getName, LwUser::getEmail, LwUser::getPasswordHash, LwUser::getRole, LwUser::isActive)
+                .containsExactly("Ana", "ana@example.pt", "{bcrypt}hash", Role.ADMIN, true);
+    }
+
+    @Test
+    void create_emailTaken_shouldThrowEmailTaken() {
+        stubValidCompanyAndLocation();
+        when(lwUserRepository.existsByEmail("ana@example.pt")).thenReturn(true);
+
+        assertErrorCode(
+                () -> userService.create(new UserCreateRequest(
+                        "Ana", "ana@example.pt", "secret-password", null, null, Role.USER, COMPANY_ID, LOCATION_ID)),
+                ErrorCode.EMAIL_TAKEN);
+    }
+
+    @Test
+    void update_validRequest_shouldApplyEveryField() {
+        var user = existingUser(Role.USER, true);
+        stubValidCompanyAndLocation();
+        stubReferences();
+        when(lwUserRepository.saveAndFlush(user)).thenReturn(user);
+
+        var response = userService.update(ACTOR, USER_ID, updateRequest(Role.ADMIN, false));
+
+        assertThat(user)
+                .extracting(LwUser::getName, LwUser::getEmail, LwUser::getNif, LwUser::getRole, LwUser::isActive)
+                .containsExactly("Ana Silva", "ana.silva@example.pt", "123456789", Role.ADMIN, false);
+        assertThat(response.isActive()).isFalse();
+    }
+
+    @Test
+    void update_keepingOwnEmailAndNif_shouldOnlyCheckOtherUsers() {
+        var user = existingUser(Role.USER, true);
+        stubValidCompanyAndLocation();
+        stubReferences();
+        when(lwUserRepository.saveAndFlush(user)).thenReturn(user);
+
+        userService.update(ACTOR, USER_ID, updateRequest(Role.USER, true));
+
+        verify(lwUserRepository).existsByEmailAndIdNot("ana.silva@example.pt", USER_ID);
+        verify(lwUserRepository).existsByNifAndIdNot("123456789", USER_ID);
+        verify(lwUserRepository, never()).existsByEmail(any());
+    }
+
+    @Test
+    void update_emailOfAnotherUser_shouldThrowEmailTaken() {
+        existingUser(Role.USER, true);
+        stubValidCompanyAndLocation();
+        when(lwUserRepository.existsByEmailAndIdNot("ana.silva@example.pt", USER_ID)).thenReturn(true);
+
+        assertErrorCode(() -> userService.update(ACTOR, USER_ID, updateRequest(Role.USER, true)), ErrorCode.EMAIL_TAKEN);
+    }
+
+    @Test
+    void update_nifOfAnotherUser_shouldThrowNifTaken() {
+        existingUser(Role.USER, true);
+        stubValidCompanyAndLocation();
+        when(lwUserRepository.existsByNifAndIdNot("123456789", USER_ID)).thenReturn(true);
+
+        assertErrorCode(() -> userService.update(ACTOR, USER_ID, updateRequest(Role.USER, true)), ErrorCode.NIF_TAKEN);
+    }
+
+    @Test
+    void update_locationOfAnotherCompany_shouldThrowLocationCompanyMismatch() {
+        existingUser(Role.USER, true);
+        when(companyRepository.existsById(COMPANY_ID)).thenReturn(true);
+        when(locationRepository.existsByIdAndCompanyId(LOCATION_ID, COMPANY_ID)).thenReturn(false);
+
+        assertErrorCode(
+                () -> userService.update(ACTOR, USER_ID, updateRequest(Role.USER, true)),
+                ErrorCode.LOCATION_COMPANY_MISMATCH);
+    }
+
+    @Test
+    void update_unknownUser_shouldThrowNotFound() {
+        when(lwUserRepository.findWithCompanyAndLocationById(USER_ID)).thenReturn(Optional.empty());
+
+        assertErrorCode(() -> userService.update(ACTOR, USER_ID, updateRequest(Role.USER, true)), ErrorCode.NOT_FOUND);
+    }
+
+    @Test
+    void update_deactivatingThemselves_shouldThrowSelfLockout() {
+        existingUser(Role.ADMIN, true);
+        stubValidCompanyAndLocation();
+        var self = new AuthenticatedUser(USER_ID, "ana@example.pt", Role.ADMIN, COMPANY_ID);
+
+        assertErrorCode(() -> userService.update(self, USER_ID, updateRequest(Role.ADMIN, false)), ErrorCode.SELF_LOCKOUT);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"USER, true", "ADMIN, false"})
+    void update_demotingOrDeactivatingLastActiveAdmin_shouldThrowLastAdmin(Role role, boolean active) {
+        existingUser(Role.ADMIN, true);
+        stubValidCompanyAndLocation();
+        when(lwUserRepository.countByRoleAndActiveTrue(Role.ADMIN)).thenReturn(1L);
+
+        assertErrorCode(() -> userService.update(ACTOR, USER_ID, updateRequest(role, active)), ErrorCode.LAST_ADMIN);
+    }
+
+    @Test
+    void update_demotingThemselvesWithOtherAdmins_shouldBeAllowed() {
+        var user = existingUser(Role.ADMIN, true);
+        stubValidCompanyAndLocation();
+        stubReferences();
+        when(lwUserRepository.countByRoleAndActiveTrue(Role.ADMIN)).thenReturn(2L);
+        when(lwUserRepository.saveAndFlush(user)).thenReturn(user);
+        var self = new AuthenticatedUser(USER_ID, "ana@example.pt", Role.ADMIN, COMPANY_ID);
+
+        userService.update(self, USER_ID, updateRequest(Role.USER, true));
+
+        assertThat(user.getRole()).isEqualTo(Role.USER);
+    }
+
+    @Test
+    void update_demotingInactiveAdmin_shouldNotCountAdmins() {
+        var user = existingUser(Role.ADMIN, false);
+        stubValidCompanyAndLocation();
+        stubReferences();
+        when(lwUserRepository.saveAndFlush(user)).thenReturn(user);
+
+        userService.update(ACTOR, USER_ID, updateRequest(Role.USER, false));
+
+        verify(lwUserRepository, never()).countByRoleAndActiveTrue(any());
+    }
+
+    @Test
+    void delete_regularUser_shouldDeleteIt() {
+        var user = LwUser.builder().id(USER_ID).role(Role.USER).build();
+        when(lwUserRepository.findById(USER_ID)).thenReturn(Optional.of(user));
+
+        userService.delete(ACTOR, USER_ID);
+
+        verify(lwUserRepository).delete(user);
+        verify(lwUserRepository, never()).countByRoleAndActiveTrue(any());
+    }
+
+    @Test
+    void delete_themselves_shouldThrowSelfLockout() {
+        when(lwUserRepository.findById(ACTOR.id()))
+                .thenReturn(Optional.of(LwUser.builder().id(ACTOR.id()).role(Role.ADMIN).build()));
+
+        assertErrorCode(() -> userService.delete(ACTOR, ACTOR.id()), ErrorCode.SELF_LOCKOUT);
+        verify(lwUserRepository, never()).delete(any(LwUser.class));
+    }
+
+    @Test
+    void delete_lastActiveAdmin_shouldThrowLastAdmin() {
+        when(lwUserRepository.findById(USER_ID))
+                .thenReturn(Optional.of(LwUser.builder().id(USER_ID).role(Role.ADMIN).build()));
+        when(lwUserRepository.countByRoleAndActiveTrue(Role.ADMIN)).thenReturn(1L);
+
+        assertErrorCode(() -> userService.delete(ACTOR, USER_ID), ErrorCode.LAST_ADMIN);
+    }
+
+    @Test
+    void delete_adminWithOtherActiveAdmins_shouldDeleteIt() {
+        var admin = LwUser.builder().id(USER_ID).role(Role.ADMIN).build();
+        when(lwUserRepository.findById(USER_ID)).thenReturn(Optional.of(admin));
+        when(lwUserRepository.countByRoleAndActiveTrue(Role.ADMIN)).thenReturn(2L);
+
+        userService.delete(ACTOR, USER_ID);
+
+        verify(lwUserRepository).delete(admin);
+    }
+
+    @Test
+    void delete_unknownUser_shouldThrowNotFound() {
+        when(lwUserRepository.findById(USER_ID)).thenReturn(Optional.empty());
+
+        assertErrorCode(() -> userService.delete(ACTOR, USER_ID), ErrorCode.NOT_FOUND);
+    }
+
+
     private void stubValidCompanyAndLocation() {
         when(companyRepository.existsById(COMPANY_ID)).thenReturn(true);
         when(locationRepository.existsByIdAndCompanyId(LOCATION_ID, COMPANY_ID)).thenReturn(true);
@@ -283,6 +474,25 @@ class UserServiceImplTest {
     private void stubReferences() {
         when(companyRepository.getReferenceById(COMPANY_ID)).thenReturn(Company.builder().id(COMPANY_ID).build());
         when(locationRepository.getReferenceById(LOCATION_ID)).thenReturn(CompanyLocation.builder().id(LOCATION_ID).build());
+    }
+
+    private LwUser existingUser(Role role, boolean active) {
+        var user = LwUser.builder()
+                .id(USER_ID)
+                .name("Ana")
+                .email("ana@example.pt")
+                .role(role)
+                .active(active)
+                .company(Company.builder().id(COMPANY_ID).name("LeaveWise").build())
+                .companyLocation(CompanyLocation.builder().id(LOCATION_ID).name("Sede").build())
+                .build();
+        when(lwUserRepository.findWithCompanyAndLocationById(USER_ID)).thenReturn(Optional.of(user));
+        return user;
+    }
+
+    private static UserUpdateRequest updateRequest(Role role, boolean active) {
+        return new UserUpdateRequest(
+                " Ana Silva ", "Ana.Silva@example.pt", "123456789", null, role, COMPANY_ID, LOCATION_ID, active);
     }
 
     private static UserRegistrationRequest request(String email, String nif) {

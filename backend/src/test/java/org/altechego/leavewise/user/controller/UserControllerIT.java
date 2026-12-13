@@ -1,14 +1,22 @@
 package org.altechego.leavewise.user.controller;
 
+import static org.altechego.leavewise.common.exception.ApiExceptionAssertions.assertErrorCode;
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.endsWith;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.util.UUID;
 
 import org.altechego.leavewise.TestcontainersConfiguration;
+import org.altechego.leavewise.auth.service.TokenService;
+import org.altechego.leavewise.common.exception.ErrorCode;
 import org.altechego.leavewise.common.security.Role;
 import org.altechego.leavewise.common.security.TestAccessTokens;
 import org.altechego.leavewise.common.web.ApiMediaType;
@@ -19,6 +27,7 @@ import org.altechego.leavewise.location.repository.CompanyLocationRepository;
 import org.altechego.leavewise.location.service.LocationService;
 import org.altechego.leavewise.municipality.service.MunicipalityService;
 import org.altechego.leavewise.user.entity.LwUser;
+import org.altechego.leavewise.user.mapper.UserMapper;
 import org.altechego.leavewise.user.repository.LwUserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -65,6 +74,12 @@ class UserControllerIT {
 
     @Autowired
     private LwUserRepository userRepository;
+
+    @Autowired
+    private UserMapper userMapper;
+
+    @Autowired
+    private TokenService tokenService;
 
     private long companyId;
 
@@ -209,10 +224,166 @@ class UserControllerIT {
     }
 
 
+    @Test
+    void create_admin_shouldReturn201WithLocationAndTheNewUser() throws Exception {
+        var email = uniqueEmail();
+
+        perform(post(USERS).contentType(VERSIONED_JSON).content(createBody(email, companyId, locationId)), adminBearer)
+                .andExpect(status().isCreated())
+                .andExpect(header().string(HttpHeaders.LOCATION, endsWith(USERS + "/" + userRepository.findByEmail(email)
+                        .map(LwUser::getId).orElse(-1L))))
+                .andExpect(jsonPath("$.email").value(email))
+                .andExpect(jsonPath("$.role").value("ADMIN"))
+                .andExpect(jsonPath("$.isActive").value(true))
+                .andExpect(jsonPath("$.company.id").value(companyId))
+                .andExpect(jsonPath("$.passwordHash").doesNotExist());
+    }
+
+    @Test
+    void create_emailAlreadyRegistered_shouldReturn409EmailTaken() throws Exception {
+        var existing = saveUser("Ana Silva", Role.USER, true);
+
+        perform(post(USERS).contentType(VERSIONED_JSON)
+                .content(createBody(existing.getEmail().toUpperCase(), companyId, locationId)), adminBearer)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("EMAIL_TAKEN"));
+    }
+
+    @Test
+    void create_locationOfAnotherCompany_shouldReturn422() throws Exception {
+        var otherCompanyId = companyService.create(new CompanyRequest("Company " + UUID.randomUUID())).id();
+
+        perform(post(USERS).contentType(VERSIONED_JSON)
+                .content(createBody(uniqueEmail(), otherCompanyId, locationId)), adminBearer)
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.code").value("LOCATION_COMPANY_MISMATCH"));
+    }
+
+    @Test
+    void create_unknownCompany_shouldReturn404() throws Exception {
+        perform(post(USERS).contentType(VERSIONED_JSON)
+                .content(createBody(uniqueEmail(), Long.MAX_VALUE, locationId)), adminBearer)
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("NOT_FOUND"));
+    }
+
+    @Test
+    void create_invalidBody_shouldReturn400ListingFields() throws Exception {
+        perform(post(USERS).contentType(VERSIONED_JSON).content("""
+                {"name":"Ana","email":"not-an-email","password":"short","companyId":%d,"companyLocationId":%d}"""
+                .formatted(companyId, locationId)), adminBearer)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.errors[*].field").value(containsInAnyOrder("email", "password", "role")));
+    }
+
+    @Test
+    void create_user_shouldReturn403() throws Exception {
+        perform(post(USERS).contentType(VERSIONED_JSON)
+                .content(createBody(uniqueEmail(), companyId, locationId)), userBearer())
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+    }
+
+    @Test
+    void update_admin_shouldApplyChangesKeepingOwnEmail() throws Exception {
+        var user = saveUser("Ana Silva", Role.USER, true);
+
+        perform(put(USERS + "/{id}", user.getId()).contentType(VERSIONED_JSON)
+                .content(updateBody("Ana Costa", user.getEmail(), "ADMIN", false)), adminBearer)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("Ana Costa"))
+                .andExpect(jsonPath("$.email").value(user.getEmail()))
+                .andExpect(jsonPath("$.role").value("ADMIN"))
+                .andExpect(jsonPath("$.isActive").value(false))
+                .andExpect(jsonPath("$.companyLocation.name").value("Sede"));
+    }
+
+    @Test
+    void update_emailOfAnotherUser_shouldReturn409EmailTaken() throws Exception {
+        var ana = saveUser("Ana Silva", Role.USER, true);
+        var bruno = saveUser("Bruno Costa", Role.USER, true);
+
+        perform(put(USERS + "/{id}", bruno.getId()).contentType(VERSIONED_JSON)
+                .content(updateBody("Bruno Costa", ana.getEmail(), "USER", true)), adminBearer)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("EMAIL_TAKEN"));
+    }
+
+    @Test
+    void update_deactivatingThemselves_shouldReturn422SelfLockout() throws Exception {
+        var admin = saveUser("Ana Silva", Role.ADMIN, true);
+
+        perform(put(USERS + "/{id}", admin.getId()).contentType(VERSIONED_JSON)
+                .content(updateBody("Ana Silva", admin.getEmail(), "ADMIN", false)), bearerOf(admin))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.code").value("SELF_LOCKOUT"));
+    }
+
+    @Test
+    void update_unknownId_shouldReturn404() throws Exception {
+        perform(put(USERS + "/{id}", Long.MAX_VALUE).contentType(VERSIONED_JSON)
+                .content(updateBody("Ana Silva", uniqueEmail(), "USER", true)), adminBearer)
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void update_missingIsActive_shouldReturn400() throws Exception {
+        var user = saveUser("Ana Silva", Role.USER, true);
+
+        perform(put(USERS + "/{id}", user.getId()).contentType(VERSIONED_JSON).content("""
+                {"name":"Ana","email":"%s","role":"USER","companyId":%d,"companyLocationId":%d}"""
+                .formatted(user.getEmail(), companyId, locationId)), adminBearer)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("isActive"));
+    }
+
+    @Test
+    void update_user_shouldReturn403() throws Exception {
+        var user = saveUser("Ana Silva", Role.USER, true);
+
+        perform(put(USERS + "/{id}", user.getId()).contentType(VERSIONED_JSON)
+                .content(updateBody("Ana Silva", user.getEmail(), "ADMIN", true)), bearerOf(user))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void delete_admin_shouldRemoveTheUserAndTheirRefreshTokens() throws Exception {
+        var user = saveUser("Ana Silva", Role.USER, true);
+        var tokens = tokenService.issue(userMapper.toResponse(user));
+
+        perform(delete(USERS + "/{id}", user.getId()), adminBearer).andExpect(status().isNoContent());
+
+        perform(get(USERS + "/{id}", user.getId()), adminBearer).andExpect(status().isNotFound());
+        assertErrorCode(() -> tokenService.rotate(tokens.refreshToken()), ErrorCode.INVALID_REFRESH_TOKEN);
+    }
+
+    @Test
+    void delete_themselves_shouldReturn422SelfLockout() throws Exception {
+        var admin = saveUser("Ana Silva", Role.ADMIN, true);
+
+        perform(delete(USERS + "/{id}", admin.getId()), bearerOf(admin))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.code").value("SELF_LOCKOUT"));
+    }
+
+    @Test
+    void delete_unknownId_shouldReturn404() throws Exception {
+        perform(delete(USERS + "/{id}", Long.MAX_VALUE), adminBearer).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void delete_user_shouldReturn403() throws Exception {
+        var user = saveUser("Ana Silva", Role.USER, true);
+
+        perform(delete(USERS + "/{id}", user.getId()), userBearer()).andExpect(status().isForbidden());
+    }
+
+
     private LwUser saveUser(String name, Role role, boolean active) {
         return userRepository.save(LwUser.builder()
                 .name(name)
-                .email("user-" + UUID.randomUUID() + "@example.pt")
+                .email(uniqueEmail())
                 .contact("912345678")
                 .passwordHash("{noop}unused")
                 .role(role)
@@ -220,6 +391,28 @@ class UserControllerIT {
                 .company(companyRepository.findById(companyId).orElseThrow())
                 .companyLocation(locationRepository.findById(locationId).orElseThrow())
                 .build());
+    }
+
+    private String createBody(String email, long company, long location) {
+        return """
+                {"name":"Ana Silva","email":"%s","password":"secret-password","role":"ADMIN",
+                 "companyId":%d,"companyLocationId":%d}"""
+                .formatted(email, company, location);
+    }
+
+    private String updateBody(String name, String email, String role, boolean active) {
+        return """
+                {"name":"%s","email":"%s","contact":"912345678","role":"%s",
+                 "companyId":%d,"companyLocationId":%d,"isActive":%s}"""
+                .formatted(name, email, role, companyId, locationId, active);
+    }
+
+    private String bearerOf(LwUser user) {
+        return TestAccessTokens.bearer(jwtEncoder, user.getId(), user.getRole(), companyId);
+    }
+
+    private static String uniqueEmail() {
+        return "user-" + UUID.randomUUID() + "@example.pt";
     }
 
     private MockHttpServletRequestBuilder companyUsers() {
