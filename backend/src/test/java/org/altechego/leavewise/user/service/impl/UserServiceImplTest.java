@@ -4,11 +4,13 @@ import static org.altechego.leavewise.common.exception.ApiExceptionAssertions.as
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.sql.SQLException;
+import java.util.List;
 import java.util.Optional;
 
 import org.altechego.leavewise.common.exception.ErrorCode;
@@ -20,6 +22,7 @@ import org.altechego.leavewise.location.dto.LocationSummaryResponse;
 import org.altechego.leavewise.location.entity.CompanyLocation;
 import org.altechego.leavewise.location.repository.CompanyLocationRepository;
 import org.altechego.leavewise.user.dto.MeResponse;
+import org.altechego.leavewise.user.dto.UserFilter;
 import org.altechego.leavewise.user.dto.UserRegistrationRequest;
 import org.altechego.leavewise.user.entity.LwUser;
 import org.altechego.leavewise.user.mapper.UserMapper;
@@ -29,6 +32,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mapstruct.factory.Mappers;
 import org.mockito.ArgumentCaptor;
+import org.mockito.ArgumentMatchers;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
@@ -36,6 +40,9 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 @ExtendWith(MockitoExtension.class)
@@ -233,6 +240,38 @@ class UserServiceImplTest {
         when(lwUserRepository.findWithCompanyAndLocationById(42L)).thenReturn(Optional.empty());
 
         assertErrorCode(() -> userService.findMe(42L), ErrorCode.NOT_FOUND);
+    }
+
+    @Test
+    void findAll_filter_shouldReturnPageOfDetails() {
+        var pageable = PageRequest.of(0, 20);
+        var user = LwUser.builder()
+                .id(42L)
+                .name("Ana")
+                .email("ana@example.pt")
+                .role(Role.ADMIN)
+                .active(false)
+                .company(Company.builder().id(COMPANY_ID).name("LeaveWise").build())
+                .companyLocation(CompanyLocation.builder().id(LOCATION_ID).name("Sede").build())
+                .build();
+        when(lwUserRepository.findAll(ArgumentMatchers.<Specification<LwUser>>any(), eq(pageable)))
+                .thenReturn(new PageImpl<>(List.of(user), pageable, 1));
+
+        var page = userService.findAll(new UserFilter("ana", COMPANY_ID, Role.ADMIN, false), pageable);
+
+        assertThat(page.content()).singleElement()
+                .extracting("id", "role", "isActive", "company", "companyLocation")
+                .containsExactly(
+                        42L, Role.ADMIN, false,
+                        new CompanyResponse(COMPANY_ID, "LeaveWise"),
+                        new LocationSummaryResponse(LOCATION_ID, "Sede"));
+    }
+
+    @Test
+    void findById_unknownUser_shouldThrowNotFound() {
+        when(lwUserRepository.findWithCompanyAndLocationById(42L)).thenReturn(Optional.empty());
+
+        assertErrorCode(() -> userService.findById(42L), ErrorCode.NOT_FOUND);
     }
 
 

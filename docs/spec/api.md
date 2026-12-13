@@ -55,6 +55,8 @@ Vacation policies: list (POST creates under the company; `Location` points to `/
 
 Municipalities: `q` = case-insensitive contains on name; sort `name` (default), `district`, `country`. Name + district + country are unique ignoring case (`DUPLICATE`); deleting one still used by a location or holiday → `RESOURCE_IN_USE` (BR-15).
 
+Users: ADMIN only (a USER gets 403, even for their own id; they use `/me`). List filters, all optional and combined: `q` = case-insensitive contains on name or email, `companyId`, `role` (`USER`/`ADMIN`), `active` (`true`/`false`); an unknown `role` → 400. Sort `name` (default), `email`, `createdAt`. Response `{id,name,email,nif,contact,role,isActive,company:{id,name},companyLocation:{id,name},createdAt}`; unknown id → 404.
+
 ## Vacations
 
 | Method | Path                                                  | Access | Notes                                                    |
