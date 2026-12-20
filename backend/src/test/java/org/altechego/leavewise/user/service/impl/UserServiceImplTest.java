@@ -27,7 +27,9 @@ import org.altechego.leavewise.user.dto.UserCreateRequest;
 import org.altechego.leavewise.user.dto.UserFilter;
 import org.altechego.leavewise.user.dto.UserRegistrationRequest;
 import org.altechego.leavewise.user.dto.UserUpdateRequest;
+import org.altechego.leavewise.user.dto.PasswordResetRequest;
 import org.altechego.leavewise.user.entity.LwUser;
+import org.altechego.leavewise.user.event.UserAccessChangedEvent;
 import org.altechego.leavewise.user.mapper.UserMapper;
 import org.altechego.leavewise.user.repository.LwUserRepository;
 import org.hibernate.exception.ConstraintViolationException;
@@ -42,6 +44,7 @@ import org.mockito.Spy;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -67,6 +70,9 @@ class UserServiceImplTest {
 
     @Mock
     private PasswordEncoder passwordEncoder;
+
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
 
     @Spy
     private UserMapper userMapper = Mappers.getMapper(UserMapper.class);
@@ -456,6 +462,77 @@ class UserServiceImplTest {
         userService.delete(ACTOR, USER_ID);
 
         verify(lwUserRepository).delete(admin);
+    }
+
+    @Test
+    void update_onlyProfileFieldsChanged_shouldNotPublishAccessChanged() {
+        var user = existingUser(Role.USER, true);
+        stubValidCompanyAndLocation();
+        stubReferences();
+        when(lwUserRepository.saveAndFlush(user)).thenReturn(user);
+
+        userService.update(ACTOR, USER_ID, updateRequest(Role.USER, true));
+
+        verify(eventPublisher, never()).publishEvent(any(Object.class));
+    }
+
+    @Test
+    void update_roleChanged_shouldPublishAccessChanged() {
+        var user = existingUser(Role.USER, true);
+        stubValidCompanyAndLocation();
+        stubReferences();
+        when(lwUserRepository.saveAndFlush(user)).thenReturn(user);
+
+        userService.update(ACTOR, USER_ID, updateRequest(Role.ADMIN, true));
+
+        verify(eventPublisher).publishEvent(new UserAccessChangedEvent(USER_ID));
+    }
+
+    @Test
+    void update_deactivated_shouldPublishAccessChanged() {
+        var user = existingUser(Role.USER, true);
+        stubValidCompanyAndLocation();
+        stubReferences();
+        when(lwUserRepository.saveAndFlush(user)).thenReturn(user);
+
+        userService.update(ACTOR, USER_ID, updateRequest(Role.USER, false));
+
+        verify(eventPublisher).publishEvent(new UserAccessChangedEvent(USER_ID));
+    }
+
+    @Test
+    void update_locationChanged_shouldPublishAccessChanged() {
+        var user = existingUser(Role.USER, true);
+        user.setCompanyLocation(CompanyLocation.builder().id(LOCATION_ID + 1).build());
+        stubValidCompanyAndLocation();
+        stubReferences();
+        when(lwUserRepository.saveAndFlush(user)).thenReturn(user);
+
+        userService.update(ACTOR, USER_ID, updateRequest(Role.USER, true));
+
+        verify(eventPublisher).publishEvent(new UserAccessChangedEvent(USER_ID));
+    }
+
+    @Test
+    void resetPassword_existingUser_shouldStoreNewHashAndPublishAccessChanged() {
+        var user = LwUser.builder().id(USER_ID).passwordHash("{bcrypt}old").build();
+        when(lwUserRepository.findById(USER_ID)).thenReturn(Optional.of(user));
+        when(passwordEncoder.encode("new-secret-password")).thenReturn("{bcrypt}new");
+
+        userService.resetPassword(USER_ID, new PasswordResetRequest("new-secret-password"));
+
+        assertThat(user.getPasswordHash()).isEqualTo("{bcrypt}new");
+        verify(eventPublisher).publishEvent(new UserAccessChangedEvent(USER_ID));
+    }
+
+    @Test
+    void resetPassword_unknownUser_shouldThrowNotFound() {
+        when(lwUserRepository.findById(USER_ID)).thenReturn(Optional.empty());
+
+        assertErrorCode(
+                () -> userService.resetPassword(USER_ID, new PasswordResetRequest("new-secret-password")),
+                ErrorCode.NOT_FOUND);
+        verify(eventPublisher, never()).publishEvent(any(Object.class));
     }
 
     @Test

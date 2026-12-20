@@ -9,6 +9,7 @@ import org.altechego.leavewise.common.web.ApiMediaType;
 import org.altechego.leavewise.common.web.PageResponse;
 import org.altechego.leavewise.common.web.SortRestriction;
 import org.altechego.leavewise.user.constants.UserConstants;
+import org.altechego.leavewise.user.dto.PasswordResetRequest;
 import org.altechego.leavewise.user.dto.UserCreateRequest;
 import org.altechego.leavewise.user.dto.UserDetailsResponse;
 import org.altechego.leavewise.user.dto.UserFilter;
@@ -71,6 +72,12 @@ public class UserController {
             @Valid @RequestBody UserUpdateRequest request) {
 
         return ResponseEntity.ok(userService.update(actor, id, request));
+    }
+
+    @PutMapping(path = "/{id}/password", version = "1", consumes = ApiMediaType.JSON)
+    public ResponseEntity<Void> resetPassword(@PathVariable Long id, @Valid @RequestBody PasswordResetRequest request) {
+        userService.resetPassword(id, request);
+        return ResponseEntity.noContent().build();
     }
 
     @DeleteMapping(path = "/{id}", version = "1")

@@ -1,6 +1,7 @@
 package org.altechego.leavewise.user.controller;
 
 import static org.altechego.leavewise.common.exception.ApiExceptionAssertions.assertErrorCode;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.endsWith;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -36,6 +37,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
@@ -80,6 +82,9 @@ class UserControllerIT {
 
     @Autowired
     private TokenService tokenService;
+
+    @Autowired
+    private PasswordEncoder passwordEncoder;
 
     private long companyId;
 
@@ -348,6 +353,70 @@ class UserControllerIT {
     }
 
     @Test
+    void update_roleChanged_shouldRevokeRefreshTokens() throws Exception {
+        var user = saveUser("Ana Silva", Role.USER, true);
+        var tokens = tokenService.issue(userMapper.toResponse(user));
+
+        perform(put(USERS + "/{id}", user.getId()).contentType(VERSIONED_JSON)
+                .content(updateBody("Ana Silva", user.getEmail(), "ADMIN", true)), adminBearer)
+                .andExpect(status().isOk());
+
+        assertErrorCode(() -> tokenService.rotate(tokens.refreshToken()), ErrorCode.INVALID_REFRESH_TOKEN);
+    }
+
+    @Test
+    void update_nameOnlyChanged_shouldKeepRefreshTokens() throws Exception {
+        var user = saveUser("Ana Silva", Role.USER, true);
+        var tokens = tokenService.issue(userMapper.toResponse(user));
+
+        perform(put(USERS + "/{id}", user.getId()).contentType(VERSIONED_JSON)
+                .content(updateBody("Ana Costa", user.getEmail(), "USER", true)), adminBearer)
+                .andExpect(status().isOk());
+
+        assertThat(tokenService.rotate(tokens.refreshToken()).refreshToken()).isNotBlank();
+    }
+
+    @Test
+    void resetPassword_admin_shouldStoreNewPasswordAndRevokeRefreshTokens() throws Exception {
+        var user = saveUser("Ana Silva", Role.USER, true);
+        var tokens = tokenService.issue(userMapper.toResponse(user));
+
+        perform(put(USERS + "/{id}/password", user.getId()).contentType(VERSIONED_JSON)
+                .content(passwordBody("new-secret-password")), adminBearer)
+                .andExpect(status().isNoContent());
+
+        var stored = userRepository.findById(user.getId()).orElseThrow();
+        assertThat(passwordEncoder.matches("new-secret-password", stored.getPasswordHash())).isTrue();
+        assertErrorCode(() -> tokenService.rotate(tokens.refreshToken()), ErrorCode.INVALID_REFRESH_TOKEN);
+    }
+
+    @Test
+    void resetPassword_tooShort_shouldReturn400OnNewPassword() throws Exception {
+        var user = saveUser("Ana Silva", Role.USER, true);
+
+        perform(put(USERS + "/{id}/password", user.getId()).contentType(VERSIONED_JSON)
+                .content(passwordBody("short")), adminBearer)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("newPassword"));
+    }
+
+    @Test
+    void resetPassword_unknownId_shouldReturn404() throws Exception {
+        perform(put(USERS + "/{id}/password", Long.MAX_VALUE).contentType(VERSIONED_JSON)
+                .content(passwordBody("new-secret-password")), adminBearer)
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void resetPassword_user_shouldReturn403() throws Exception {
+        var user = saveUser("Ana Silva", Role.USER, true);
+
+        perform(put(USERS + "/{id}/password", user.getId()).contentType(VERSIONED_JSON)
+                .content(passwordBody("new-secret-password")), bearerOf(user))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
     void delete_admin_shouldRemoveTheUserAndTheirRefreshTokens() throws Exception {
         var user = saveUser("Ana Silva", Role.USER, true);
         var tokens = tokenService.issue(userMapper.toResponse(user));
@@ -405,6 +474,11 @@ class UserControllerIT {
                 {"name":"%s","email":"%s","contact":"912345678","role":"%s",
                  "companyId":%d,"companyLocationId":%d,"isActive":%s}"""
                 .formatted(name, email, role, companyId, locationId, active);
+    }
+
+    private static String passwordBody(String newPassword) {
+        return """
+                {"newPassword":"%s"}""".formatted(newPassword);
     }
 
     private String bearerOf(LwUser user) {
