@@ -11,6 +11,7 @@ import org.altechego.leavewise.company.repository.CompanyRepository;
 import org.altechego.leavewise.location.repository.CompanyLocationRepository;
 import org.altechego.leavewise.user.constants.UserConstants;
 import org.altechego.leavewise.user.dto.MeResponse;
+import org.altechego.leavewise.user.dto.PasswordResetRequest;
 import org.altechego.leavewise.user.dto.UserCreateRequest;
 import org.altechego.leavewise.user.dto.UserDetailsResponse;
 import org.altechego.leavewise.user.dto.UserFilter;
@@ -18,6 +19,7 @@ import org.altechego.leavewise.user.dto.UserRegistrationRequest;
 import org.altechego.leavewise.user.dto.UserResponse;
 import org.altechego.leavewise.user.dto.UserUpdateRequest;
 import org.altechego.leavewise.user.entity.LwUser;
+import org.altechego.leavewise.user.event.UserAccessChangedEvent;
 import org.altechego.leavewise.user.exception.EmailTakenException;
 import org.altechego.leavewise.user.exception.LastAdminException;
 import org.altechego.leavewise.user.exception.LocationCompanyMismatchException;
@@ -29,6 +31,7 @@ import org.altechego.leavewise.user.repository.LwUserRepository;
 import org.altechego.leavewise.user.repository.UserSpecifications;
 import org.altechego.leavewise.user.service.UserService;
 import org.altechego.leavewise.user.util.EmailNormalizer;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -46,6 +49,7 @@ public class UserServiceImpl implements UserService {
     private final CompanyLocationRepository locationRepository;
     private final PasswordEncoder passwordEncoder;
     private final UserMapper userMapper;
+    private final ApplicationEventPublisher eventPublisher;
 
 
     @Override
@@ -113,6 +117,8 @@ public class UserServiceImpl implements UserService {
             requireAnotherActiveAdmin();
         }
 
+        var accessChanged = changesAccess(user, request);
+
         user.setName(request.name().trim());
         user.setEmail(email);
         user.setNif(nif);
@@ -121,9 +127,25 @@ public class UserServiceImpl implements UserService {
         user.setActive(request.isActive());
         user.setCompany(companyRepository.getReferenceById(request.companyId()));
         user.setCompanyLocation(locationRepository.getReferenceById(request.companyLocationId()));
-        var saved = saveUser(user);
+        var response = userMapper.toDetailsResponse(saveUser(user));
         log.info("Updated user {}", id);
-        return userMapper.toDetailsResponse(saved);
+
+        if (accessChanged) {
+            eventPublisher.publishEvent(new UserAccessChangedEvent(id));
+        }
+        return response;
+    }
+
+    @Override
+    @Transactional
+    public void resetPassword(Long id, PasswordResetRequest request) {
+        var user = lwUserRepository.findById(id).orElseThrow(() -> new UserNotFoundException(id));
+
+        user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
+        lwUserRepository.saveAndFlush(user);
+        log.info("Reset password of user {}", id);
+
+        eventPublisher.publishEvent(new UserAccessChangedEvent(id));
     }
 
     @Override
@@ -221,6 +243,13 @@ public class UserServiceImpl implements UserService {
 
     private static boolean isSelf(AuthenticatedUser actor, LwUser user) {
         return user.getId().equals(actor.id());
+    }
+
+    private static boolean changesAccess(LwUser user, UserUpdateRequest request) {
+        return user.getRole() != request.role()
+                || user.isActive() != request.isActive()
+                || !user.getCompany().getId().equals(request.companyId())
+                || !user.getCompanyLocation().getId().equals(request.companyLocationId());
     }
 
     private static boolean isActiveAdmin(LwUser user) {
